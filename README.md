@@ -28,6 +28,14 @@ trusted jobs and containers.
 
 ## Installation
 
+```sh
+semrel plugin install @semrel/publisher-docker
+```
+
+This installs the binary from the registry and records its checksums in
+`.semrel.lock`. See the [plugin documentation] for configuration, prerequisites,
+and dry-run behavior.
+
 ```bash
 go install github.com/SemRels/publisher-docker/cmd/plugin@latest
 mv "$(go env GOPATH)/bin/plugin" \
@@ -149,3 +157,5 @@ than skipping it.
 ## License
 
 Apache-2.0
+
+[plugin documentation]: https://www.semrel.io/plugins/publishers/publisher-docker/
