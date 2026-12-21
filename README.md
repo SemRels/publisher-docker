@@ -10,21 +10,21 @@
 Docker-compatible local daemon. It does not build the image. Semrel runs the
 standalone `semrel-plugin-publisher-docker` process during the publish phase.
 
-The primary documentation is in English. See the
-[central German documentation](https://semrel.io/de/plugins/publishers/publisher-docker/).
+The primary documentation is in English. See the [central German
+documentation](https://semrel.io/de/plugins/publishers/publisher-docker/).
 
 ## Prerequisites
 
 - a `docker` CLI on `PATH`;
 - a reachable Docker-compatible daemon containing the source image;
-- authentication configured before semrel runs, for example with
-  `docker login` or a CI credential helper.
+- authentication configured before semrel runs, for example with `docker login`
+  or a CI credential helper.
 
-The plugin never accepts credentials and never runs `docker login`. When
-semrel itself runs in a container, the container needs a Docker CLI, the
-daemon socket, and the relevant Docker authentication configuration. Access
-to the Docker daemon socket is effectively root-equivalent host access; only
-mount it into trusted jobs and containers.
+The plugin never accepts credentials and never runs `docker login`. When semrel
+itself runs in a container, the container needs a Docker CLI, the daemon socket,
+and the relevant Docker authentication configuration. Access to the Docker
+daemon socket is effectively root-equivalent host access; only mount it into
+trusted jobs and containers.
 
 ## Installation
 
@@ -57,12 +57,17 @@ printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --passw
 semrel release
 ```
 
-Semrel maps each entry under `args` to the matching `SEMREL_PLUGIN_*` environment variable, so you can set either.
+## Options
 
-| Argument | Environment variable | Required | Description |
-| --- | --- | --- | --- |
-| `image` | `SEMREL_PLUGIN_IMAGE` | Required | Existing local image reference or image ID. |
-| `ref` | `SEMREL_PLUGIN_REF` | Required | Destination reference with an explicit tag and a `{version}` placeholder, for example `registry.example:5000/team/app:{version}`. Digest destinations are rejected. |
+Every option can be set as an entry under `args` in `.semrel.yaml`. semrel
+passes each entry to the plugin as the environment variable shown in the table,
+so you can also set that variable directly (for example in your CI environment)
+instead of using `args`.
+
+| Argument | Environment variable | Required | Description | Default |
+| --- | --- | --- | --- | --- |
+| `image` | `SEMREL_PLUGIN_IMAGE` | Required | Existing local image reference or image ID. | - |
+| `ref` | `SEMREL_PLUGIN_REF` | Required | Destination reference with an explicit tag and a `{version}` placeholder, for example `registry.example:5000/team/app:{version}`. Digest destinations are rejected. | - |
 
 Release context:
 
@@ -79,13 +84,13 @@ invalid Docker references fail closed.
 ## Publication behavior
 
 1. Inspect the source image.
-2. Inspect the destination tag and decide whether it must be created,
-   replaced, or kept.
+2. Inspect the destination tag and decide whether it must be created, replaced,
+   or kept.
 3. Tag only when the destination does not already identify the source image.
 4. Inspect the destination again and verify its image ID.
 5. Execute exactly one `docker image push`.
-6. Report the immutable `repository@sha256:...` manifest reference obtained
-   from the push result or the matching `RepoDigests` entry.
+6. Report the immutable `repository@sha256:...` manifest reference obtained from
+   the push result or the matching `RepoDigests` entry.
 
 Example:
 
@@ -94,16 +99,16 @@ publisher-docker: published ghcr.io/acme/api:1.4.0 as ghcr.io/acme/api@sha256:..
 ```
 
 Docker command diagnostics are not relayed verbatim, preventing accidental
-credential disclosure. Errors identify the failed stage, including missing
-CLI, unavailable daemon, missing image, authentication, tagging, pushing, or
-digest verification.
+credential disclosure. Errors identify the failed stage, including missing CLI,
+unavailable daemon, missing image, authentication, tagging, pushing, or digest
+verification.
 
 ## Dry-run
 
 Direct plugin dry-run still requires the source image and Docker daemon. It
-performs source and destination inspection, then reports the exact tag/push
-plan without creating or replacing a tag and without contacting the registry
-with a push.
+performs source and destination inspection, then reports the exact tag/push plan
+without creating or replacing a tag and without contacting the registry with a
+push.
 
 ```bash
 SEMREL_PLUGIN_IMAGE=acme-api:build \
@@ -114,8 +119,8 @@ semrel-plugin-publisher-docker
 ```
 
 Semrel core currently does not invoke release plugins during
-`semrel release --dry-run`; run the plugin directly with
-`SEMREL_DRY_RUN=true` when validating this publication plan.
+`semrel release --dry-run`; run the plugin directly with `SEMREL_DRY_RUN=true`
+when validating this publication plan.
 
 ## Explicit non-goals
 
@@ -131,16 +136,15 @@ go build ./cmd/plugin
 golangci-lint run ./...
 ```
 
-The Linux integration gate requires Docker and a local `registry:2.8.3`
-service:
+The Linux integration gate requires Docker and a local `registry:2.8.3` service:
 
 ```bash
 SEMREL_TEST_DOCKER_REGISTRY=localhost:5000 \
   go test -count=1 -tags=integration -timeout=5m ./cmd/plugin
 ```
 
-When the integration tag is selected, missing prerequisites fail the test
-rather than skipping it.
+When the integration tag is selected, missing prerequisites fail the test rather
+than skipping it.
 
 ## License
 
