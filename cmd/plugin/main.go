@@ -9,18 +9,28 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"strings"
 
 	plugin "github.com/SemRels/publisher-docker/internal/plugin"
+	"github.com/SemRels/semrel-api/sdk"
 )
 
-const pluginSchemaVersion = 1
+const (
+	pluginName          = "publisher-docker"
+	pluginSchemaVersion = 1
+)
+
+// version is set at build time via -ldflags "-X main.version=...".
+var version = "dev"
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	os.Exit(run(ctx, os.Stdout, os.Stderr, os.Getenv, plugin.ExecRunner{}))
+	sdk.Serve(sdk.Plugin{
+		Name:           pluginName,
+		Version:        version,
+		SchemaVersion:  pluginSchemaVersion,
+		SupportsDryRun: true,
+		Publisher:      newPublisherServer(os.Stderr, plugin.ExecRunner{}),
+	})
 }
 
 func run(
@@ -29,12 +39,24 @@ func run(
 	getenv func(string) string,
 	runner plugin.Runner,
 ) int {
+	_, code := runPublish(ctx, stdout, stderr, getenv, runner)
+	return code
+}
+
+// runPublish runs the publish logic and returns the immutable reference of
+// the pushed image (empty in dry-run mode) and the exit code.
+func runPublish(
+	ctx context.Context,
+	stdout, stderr io.Writer,
+	getenv func(string) string,
+	runner plugin.Runner,
+) (string, int) {
 	_, _ = fmt.Fprintf(stderr, "plugin_schema_version=%d\n", pluginSchemaVersion)
 
 	config, err := plugin.ConfigFromEnv(getenv)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "publisher-docker:", err)
-		return 1
+		return "", 1
 	}
 
 	result, err := plugin.Publish(ctx, config, runner)
@@ -50,7 +72,7 @@ func run(
 			}
 		} else {
 			_, _ = fmt.Fprintln(stderr, "publisher-docker:", err)
-			return 1
+			return "", 1
 		}
 	}
 
@@ -78,7 +100,7 @@ func run(
 			_, _ = fmt.Fprintf(stdout, "docker image tag %s %s\n", result.Plan.Source, result.Plan.Destination)
 		}
 		_, _ = fmt.Fprintf(stdout, "docker image push %s\n", result.Plan.Destination)
-		return 0
+		return "", 0
 	}
 
 	_, _ = fmt.Fprintf(
@@ -87,7 +109,7 @@ func run(
 		result.Plan.Destination,
 		result.ImmutableRef,
 	)
-	return 0
+	return result.ImmutableRef, 0
 }
 
 func hasDockerCredentials(getenv func(string) string) bool {
