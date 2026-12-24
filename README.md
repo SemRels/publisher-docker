@@ -7,11 +7,24 @@
 [![REUSE status](https://api.reuse.software/badge/github.com/SemRels/publisher-docker)](https://api.reuse.software/info/github.com/SemRels/publisher-docker)
 
 `@semrel/publisher-docker` publishes one image that already exists in a
-Docker-compatible local daemon. It does not build the image. Semrel runs the
-standalone `semrel-plugin-publisher-docker` process during the publish phase.
+Docker-compatible local daemon. It does not build the image. Semrel starts the
+standalone `semrel-plugin-publisher-docker` binary during the release phase and
+calls it over the semrel gRPC plugin protocol (see [Protocol](#protocol)).
 
 The primary documentation is in English. See the [central German
 documentation](https://semrel.io/de/plugins/publishers/publisher-docker/).
+
+## Protocol
+
+This plugin speaks only the semrel gRPC plugin protocol
+([ADR-001](https://github.com/SemRels/semrel/blob/main/docs/adr/ADR-001-grpc-plugin-transport.md),
+hashicorp/go-plugin) and implements the `PublisherPlugin` service. It requires
+semrel 0.33.0 or later; the legacy
+env/stdout/exit-code protocol is no longer supported.
+
+Running the binary directly prints a hint and exits with code `2`;
+`--version` prints the plugin name and version. `Publish` returns the immutable
+`repository@sha256:...` reference in `published`.
 
 ## Prerequisites
 
@@ -68,22 +81,22 @@ semrel release
 ## Options
 
 Every option can be set as an entry under `args` in `.semrel.yaml`. semrel
-passes each entry to the plugin as the environment variable shown in the table,
-so you can also set that variable directly (for example in your CI environment)
-instead of using `args`.
+passes `args` to the plugin in the gRPC release context. You can also set the
+environment variable shown in the table directly (for example in your CI
+environment); `args` take precedence over the environment variable.
 
 | Argument | Environment variable | Required | Description | Default |
 | --- | --- | --- | --- | --- |
 | `image` | `SEMREL_PLUGIN_IMAGE` | Required | Existing local image reference or image ID. | - |
 | `ref` | `SEMREL_PLUGIN_REF` | Required | Destination reference with an explicit tag and a `{version}` placeholder, for example `registry.example:5000/team/app:{version}`. Digest destinations are rejected. | - |
 
-Release context:
+Release context (from the gRPC request, never from the process environment):
 
-| Variable | Required | Description |
+| Field | Required | Description |
 | --- | --- | --- |
-| `SEMREL_VERSION` | One version variable | Release version. One leading `v` is removed and SemVer `+` is encoded as `_` for the Docker tag. |
-| `SEMREL_NEXT_VERSION` | Fallback | Used only when `SEMREL_VERSION` is empty. |
-| `SEMREL_DRY_RUN` | No | `true` or `1` inspects both images and prints the plan without tagging or pushing. Defaults to `false`. |
+| `version` | One version field | Release version. One leading `v` is removed and SemVer `+` is encoded as `_` for the Docker tag. |
+| `next_version` | Fallback | Used only when `version` is empty. |
+| `dry_run` | No | Inspects both images and reports the plan without tagging or pushing. Defaults to `false`. |
 
 All references are validated before Docker mutation. Empty values, control
 characters such as CR/LF, unresolved placeholders, digest destinations, and
@@ -113,22 +126,19 @@ verification.
 
 ## Dry-run
 
-Direct plugin dry-run still requires the source image and Docker daemon. It
-performs source and destination inspection, then reports the exact tag/push plan
-without creating or replacing a tag and without contacting the registry with a
-push.
+Dry-run still requires the source image and Docker daemon. It performs source
+and destination inspection, then reports the exact tag/push plan without
+creating or replacing a tag and without contacting the registry with a push.
+
+Validate the publication plan through semrel instead of running the binary
+directly:
 
 ```bash
-SEMREL_PLUGIN_IMAGE=acme-api:build \
-SEMREL_PLUGIN_REF='ghcr.io/acme/api:{version}' \
-SEMREL_VERSION=v1.4.0 \
-SEMREL_DRY_RUN=true \
-semrel-plugin-publisher-docker
+semrel plugin call semrel-plugin-publisher-docker --phase release \
+  --version 1.4.0 --dry-run \
+  --arg image=acme-api:build \
+  --arg 'ref=ghcr.io/acme/api:{version}'
 ```
-
-Semrel core currently does not invoke release plugins during
-`semrel release --dry-run`; run the plugin directly with `SEMREL_DRY_RUN=true`
-when validating this publication plan.
 
 ## Explicit non-goals
 
